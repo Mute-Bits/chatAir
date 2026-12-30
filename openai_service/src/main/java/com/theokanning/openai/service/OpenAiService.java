@@ -1095,6 +1095,7 @@ public class OpenAiService {
                                     || ChatGCompletionResponse.getCandidates().get(0).getContent().getParts() == null
                                     || ChatGCompletionResponse.getCandidates().get(0).getContent().getParts().size() <= 0
                                     || ChatGCompletionResponse.getCandidates().get(0).getContent().getParts().get(0) == null
+                                    || ChatGCompletionResponse.getCandidates().get(0).getContent().getParts().get(0).getText() == null
                                     || !ChatGCompletionResponse.getCandidates().get(0).getContent().getParts().get(0).getText().equals("")
                                     ;
                         },
