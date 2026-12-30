@@ -142,6 +142,8 @@ public class UserConfig extends BaseController {
     public double frequencyPenalty = -100.0;
     public int seed = -1;
     public boolean termuxAgentEnabled = false;
+    public boolean termuxAgentAutoLoop = false;
+    public int termuxAgentMaxSteps = 5;
 
     public String apiKey;
     public String apiServer = defaultApiServer;
@@ -321,6 +323,8 @@ public class UserConfig extends BaseController {
                         editor.putString("frequencyPenalty", String.valueOf(frequencyPenalty));
                         editor.putInt("seed", seed);
                         editor.putBoolean("termuxAgentEnabled", termuxAgentEnabled);
+                        editor.putBoolean("termuxAgentAutoLoop", termuxAgentAutoLoop);
+                        editor.putInt("termuxAgentMaxSteps", termuxAgentMaxSteps);
                         editor.putBoolean("hideToolbar", isHideToolbar);
                         editor.putBoolean("hideReasoning", isHideReasoning);
                     }
@@ -541,6 +545,8 @@ public class UserConfig extends BaseController {
                 frequencyPenalty = Double.parseDouble(preferences.getString("frequencyPenalty", "-100.0"));
                 seed = preferences.getInt("seed", -1);
                 termuxAgentEnabled = preferences.getBoolean("termuxAgentEnabled", false);
+                termuxAgentAutoLoop = preferences.getBoolean("termuxAgentAutoLoop", false);
+                termuxAgentMaxSteps = preferences.getInt("termuxAgentMaxSteps", 5);
                 apiKey = preferences.getString("apiKey", "");
                 apiServer = preferences.getString("apiServer", defaultApiServer);
                 streamResponses = preferences.getBoolean("streamResponses", defaultStreamResponses);

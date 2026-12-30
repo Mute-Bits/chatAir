@@ -43,6 +43,20 @@ public class TermuxAgentHelper {
     public static final String DEFAULT_WORKDIR = "/data/data/com.termux/files/home";
 
     private static final int MAX_RESULT_CHARS = 6000;
+    private static final java.util.concurrent.ConcurrentHashMap<Long, Integer> AUTO_STEP_COUNTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public static void resetAutoSteps(long dialogId) {
+        AUTO_STEP_COUNTS.remove(dialogId);
+    }
+
+    public static boolean consumeAutoStep(long dialogId, int maxSteps) {
+        int current = AUTO_STEP_COUNTS.getOrDefault(dialogId, 0);
+        if (current >= maxSteps) {
+            return false;
+        }
+        AUTO_STEP_COUNTS.put(dialogId, current + 1);
+        return true;
+    }
 
     private static final Pattern RUN_PATTERN =
             Pattern.compile("<termux_run>\\s*([\\s\\S]*?)\\s*</termux_run>", Pattern.CASE_INSENSITIVE);
