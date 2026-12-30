@@ -2288,6 +2288,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         getNotificationCenter().addObserver(this, NotificationCenter.animatedEmojiDocumentLoaded);
         getNotificationCenter().addObserver(this, NotificationCenter.replaceMessagesObjects);
         getNotificationCenter().addObserver(this, NotificationCenter.updateMessagesObjects);
+        getNotificationCenter().addObserver(this, NotificationCenter.termuxToolCallsDetected);
         getNotificationCenter().addObserver(this, NotificationCenter.notificationsSettingsUpdated);
         getNotificationCenter().addObserver(this, NotificationCenter.replyMessagesDidLoad);
         getNotificationCenter().addObserver(this, NotificationCenter.didReceivedWebpages);
@@ -2635,6 +2636,7 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
         getNotificationCenter().removeObserver(this, NotificationCenter.animatedEmojiDocumentLoaded);
         getNotificationCenter().removeObserver(this, NotificationCenter.replaceMessagesObjects);
         getNotificationCenter().removeObserver(this, NotificationCenter.updateMessagesObjects);
+        getNotificationCenter().removeObserver(this, NotificationCenter.termuxToolCallsDetected);
         getNotificationCenter().removeObserver(this, NotificationCenter.notificationsSettingsUpdated);
         getNotificationCenter().removeObserver(this, NotificationCenter.replyMessagesDidLoad);
         getNotificationCenter().removeObserver(this, NotificationCenter.didReceivedWebpages);
@@ -17871,6 +17873,48 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                         chatAdapter.updateRowAtPosition(position);
                     }
                 }
+            }
+        } else if (id == NotificationCenter.termuxToolCallsDetected) {
+            long eventDialogId = (Long) args[0];
+            String text = (String) args[1];
+            if (eventDialogId != dialog_id || getParentActivity() == null) return;
+            java.util.List<org.telegram.messenger.TermuxAgentHelper.ToolCall> calls =
+                    org.telegram.messenger.TermuxAgentHelper.parseToolCalls(text);
+            if (calls.isEmpty()) return;
+
+            org.telegram.messenger.TermuxResultService.setResultListener((resDialogId, toolName, toolLabel, exitCode, stdout, stderr, errMsg) -> {
+                if (resDialogId == dialog_id) {
+                    String formatted = org.telegram.messenger.TermuxAgentHelper.formatResultForLlm(
+                            toolName, toolLabel, exitCode, stdout, stderr, errMsg);
+                    getSendMessagesHelper().sendMessage(formatted, dialog_id, null, null, null, true, null, null, null, true, 0, null, false);
+                }
+            });
+
+            String workdir = org.telegram.messenger.TermuxAgentHelper.getChatWorkdir(currentAccount, dialog_id);
+            boolean autoApprove = org.telegram.messenger.TermuxAgentHelper.isAutoApproveForChat(currentAccount, dialog_id);
+            int maxSteps = getUserConfig().termuxAgentMaxSteps;
+
+            if (autoApprove && org.telegram.messenger.TermuxAgentHelper.consumeAutoStep(dialog_id, maxSteps)) {
+                int step = org.telegram.messenger.TermuxAgentHelper.getAutoSteps(dialog_id);
+                org.telegram.messenger.TermuxAgentHelper.ToolCall call = calls.get(0);
+                boolean ok = org.telegram.messenger.TermuxAgentHelper.dispatchToolCall(getParentActivity(), call, dialog_id, workdir, true);
+                android.widget.Toast.makeText(getParentActivity(),
+                        ok ? "Agent Step " + step + "/" + maxSteps + ": " + call.label
+                                : "Termux dispatch failed (check installation & RUN_COMMAND permission)",
+                        android.widget.Toast.LENGTH_SHORT).show();
+            } else {
+                org.telegram.messenger.TermuxAgentHelper.ToolCall call = calls.get(0);
+                AlertDialog.Builder ab = new AlertDialog.Builder(getParentActivity());
+                ab.setTitle("Termux Agent Tool Call" + (calls.size() > 1 ? " (" + calls.size() + " detected)" : ""));
+                ab.setMessage(call.label + "\n\nCommand:\n" + call.shellCommand);
+                ab.setPositiveButton("Approve & Run", (d, w) -> {
+                    boolean ok = org.telegram.messenger.TermuxAgentHelper.dispatchToolCall(getParentActivity(), call, dialog_id, workdir, true);
+                    android.widget.Toast.makeText(getParentActivity(),
+                            ok ? "Running: " + call.label : "Failed to invoke Termux",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                });
+                ab.setNegativeButton("Deny", null);
+                showDialog(ab.create());
             }
         } else if (id == NotificationCenter.updateMessagesObjects) {
             long did = (long) args[0];

@@ -537,6 +537,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int contextTipsRow;
     private int tokenLimitRow;
     private int tokenLimitTipsRow;
+    private int termuxAgentHeaderRow;
+    private int termuxAgentModeRow;
+    private int termuxAutoApproveRow;
     private int aiParametersSectionRow;
 
     private int defaultHeaderRow;
@@ -3612,6 +3615,26 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
                 showDialog(builder.create());
 
+            } else if (position == termuxAgentModeRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Termux Agent (This Chat)");
+                CharSequence[] labels = new CharSequence[]{"Inherit Global", "Enabled", "Disabled"};
+                builder.setItems(labels, (d, which) -> {
+                    org.telegram.messenger.TermuxAgentHelper.setChatAgentMode(currentAccount, userId, which);
+                    if (listAdapter != null) listAdapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
+            } else if (position == termuxAutoApproveRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Tool Auto-Approve (This Chat)");
+                CharSequence[] labels = new CharSequence[]{"Inherit Global", "Auto-Approve", "Always Ask"};
+                builder.setItems(labels, (d, which) -> {
+                    org.telegram.messenger.TermuxAgentHelper.setChatAutoApproveMode(currentAccount, userId, which);
+                    if (listAdapter != null) listAdapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
             } else if (position == defaultRow) {
 
                 int lastModel = UserConfig.getUserAiModel(currentAccount, userId);
@@ -7441,6 +7464,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         contextRow = -1;
         contextTipsRow = -1;
         tokenLimitRow = -1;
+        termuxAgentHeaderRow = -1;
+        termuxAgentModeRow = -1;
+        termuxAutoApproveRow = -1;
         tokenLimitTipsRow = -1;
         aiParametersSectionRow = -1;
 
@@ -7551,6 +7577,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 contextTipsRow = rowCount++;
                 tokenLimitRow = rowCount++;
                 tokenLimitTipsRow = rowCount++;
+                termuxAgentHeaderRow = rowCount++;
+                termuxAgentModeRow = rowCount++;
+                termuxAutoApproveRow = rowCount++;
 //                aiParametersSectionRow = rowCount++;
 
                 defaultHeaderRow = rowCount++;
@@ -9463,6 +9492,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         headerCell.setText(LocaleController.getString("PromptHeader", R.string.PromptHeader));
                     } else if (position == aiParametersHeaderRow) {
                         headerCell.setText(LocaleController.getString("AiParametersHeader", R.string.AiParametersHeader));
+                    } else if (position == termuxAgentHeaderRow) {
+                        headerCell.setText("Termux Agent (Per-Chat)");
                     } else if (position == defaultHeaderRow) {
                         headerCell.setText(LocaleController.getString("Reset", R.string.Reset));
                     }
@@ -9740,6 +9771,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                             selectValue = LocaleController.getString("RepeatDisabled", R.string.RepeatDisabled);
                         }
 
+                    } else if (position == termuxAgentModeRow) {
+                        selectText = "Termux Agent";
+                        int m = org.telegram.messenger.TermuxAgentHelper.getChatAgentMode(currentAccount, userId);
+                        selectValue = m == 1 ? "Enabled" : (m == 2 ? "Disabled" : "Inherit Global");
+                    } else if (position == termuxAutoApproveRow) {
+                        selectText = "Tool Auto-Approve";
+                        int m = org.telegram.messenger.TermuxAgentHelper.getChatAutoApproveMode(currentAccount, userId);
+                        selectValue = m == 1 ? "Auto-Approve" : (m == 2 ? "Always Ask" : "Inherit Global");
                     } else {
                         selectText = "";
                         selectValue = "";
@@ -10108,7 +10147,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             if (position == infoHeaderRow || position == membersHeaderRow || position == settingsSectionRow2 ||
                     position == numberSectionRow || position == helpHeaderRow || position == debugHeaderRow ||
                     position == titleHeaderRow || position == promptHeaderRow || position == aiParametersHeaderRow ||
-                    position == defaultHeaderRow
+                    position == defaultHeaderRow || position == termuxAgentHeaderRow
             ) {
                 return VIEW_TYPE_HEADER;
             } else if (position == phoneRow || position == locationRow || position == numberRow ||
@@ -10124,7 +10163,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 return VIEW_TYPE_DETAIL_TIPS;
             } else if (position == aiModelRow || position == temperatureRow ||
                     position == contextRow || position == tokenLimitRow ||
-                    position == customModelRow
+                    position == customModelRow || position == termuxAgentModeRow ||
+                    position == termuxAutoApproveRow
             ) {
                 return VIEW_TYPE_SELECT;
             } else if (position == userInfoRow || position == channelInfoRow || position == bioRow ||
