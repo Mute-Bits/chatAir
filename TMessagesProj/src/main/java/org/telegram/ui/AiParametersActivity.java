@@ -83,6 +83,8 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
 
     private int termuxHeaderRow;
     private int termuxAgentRow;
+    private int termuxAutoLoopRow;
+    private int termuxMaxStepsRow;
     private int termuxSectionRow;
 
     private int oldAgreementRow;
@@ -143,6 +145,8 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
 
         termuxHeaderRow = rowCount++;
         termuxAgentRow = rowCount++;
+        termuxAutoLoopRow = rowCount++;
+        termuxMaxStepsRow = rowCount++;
         termuxSectionRow = rowCount++;
 
         if (notify && adapter != null) {
@@ -619,6 +623,24 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
                 if (view instanceof TextCheckCell) {
                     ((TextCheckCell) view).setChecked(getUserConfig().termuxAgentEnabled);
                 }
+            } else if (position == termuxAutoLoopRow) {
+                getUserConfig().termuxAgentAutoLoop = !getUserConfig().termuxAgentAutoLoop;
+                getUserConfig().saveConfig(false);
+                if (view instanceof TextCheckCell) {
+                    ((TextCheckCell) view).setChecked(getUserConfig().termuxAgentAutoLoop);
+                }
+            } else if (position == termuxMaxStepsRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Termux Agent Max Auto-Steps");
+                final CharSequence[] labels = new CharSequence[]{"2", "3", "5 (Default)", "8", "10", "15", "25"};
+                final int[] vals = new int[]{2, 3, 5, 8, 10, 15, 25};
+                builder.setItems(labels, (d, which) -> {
+                    getUserConfig().termuxAgentMaxSteps = vals[which];
+                    getUserConfig().saveConfig(false);
+                    if (adapter != null) adapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
             }
 
             AndroidUtilities.logEvent("aiParamItemClick", String.valueOf(position));
@@ -797,6 +819,9 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
                     } else if (position == seedRow) {
                         selectText = "Seed";
                         selectValue = uc.seed >= 0 ? String.valueOf(uc.seed) : "Random";
+                    } else if (position == termuxMaxStepsRow) {
+                        selectText = "Agent Max Auto-Steps";
+                        selectValue = String.valueOf(uc.termuxAgentMaxSteps);
                     } else {
                         selectText = "";
                         selectValue = "";
@@ -860,6 +885,10 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
                                 : "Termux not installed (install com.termux to enable).";
                         textCheckCell.setTextAndValueAndCheck("Enable Termux Agent", subtitle,
                                 getUserConfig().termuxAgentEnabled, false, false);
+                    } else if (position == termuxAutoLoopRow) {
+                        textCheckCell.setTextAndValueAndCheck("Auto-Loop Agent Steps",
+                                "Automatically run consecutive tool results up to Max Auto-Steps.",
+                                getUserConfig().termuxAgentAutoLoop, false, false);
                     }
                     break;
             }
@@ -877,7 +906,8 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
                     position == geminiThinkingBudgetRow || position == topPRow ||
                     position == topKRow || position == minPRow ||
                     position == repeatPenaltyRow || position == presencePenaltyRow ||
-                    position == frequencyPenaltyRow || position == seedRow){
+                    position == frequencyPenaltyRow || position == seedRow ||
+                    position == termuxMaxStepsRow){
                 return VIEW_TYPE_SELECT;
             } else if (position == aiModelTipsRow ||
                     position == temperatureTipsRow || position == contextTipsRow ||
@@ -890,7 +920,7 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
             } else if (position == defaultRow){
                 return VIEW_TYPE_TEXT_DETAIL;
             } else if (position == geminiSafeRow || position == openOldAgreementAiRow ||
-                    position == termuxAgentRow){
+                    position == termuxAgentRow || position == termuxAutoLoopRow){
                 return TYPE_TEXT_CHECK;
             } else {
                 return 0;
