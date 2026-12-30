@@ -67,8 +67,23 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
 
     private int geminiHeaderRow;
     private int geminiSafeRow;
+    private int geminiThinkingBudgetRow;
     private int geminiSectionRow;
 
+    private int dynamicModelsRow;
+    private int advancedHeaderRow;
+    private int topPRow;
+    private int topKRow;
+    private int minPRow;
+    private int repeatPenaltyRow;
+    private int presencePenaltyRow;
+    private int frequencyPenaltyRow;
+    private int seedRow;
+    private int advancedSectionRow;
+
+    private int termuxHeaderRow;
+    private int termuxAgentRow;
+    private int termuxSectionRow;
 
     private int oldAgreementRow;
 
@@ -89,6 +104,7 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
         rowCount = 0;
         aiParametersHeaderRow = rowCount++;
         aiModelRow = rowCount++;
+        dynamicModelsRow = rowCount++;
         if (UserConfig.getInstance(currentAccount).aiModel == 0) {
             customModelRow = rowCount++;
         } else {
@@ -101,6 +117,17 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
         contextTipsRow = rowCount++;
         tokenLimitRow = rowCount++;
         tokenLimitTipsRow = rowCount++;
+
+        advancedHeaderRow = rowCount++;
+        topPRow = rowCount++;
+        topKRow = rowCount++;
+        minPRow = rowCount++;
+        repeatPenaltyRow = rowCount++;
+        presencePenaltyRow = rowCount++;
+        frequencyPenaltyRow = rowCount++;
+        seedRow = rowCount++;
+        advancedSectionRow = rowCount++;
+
         defaultHeaderRow = rowCount++;
         defaultRow = rowCount++;
         defaultSectionRow = rowCount++;
@@ -111,7 +138,12 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
 
         geminiHeaderRow = rowCount++;
         geminiSafeRow = rowCount++;
+        geminiThinkingBudgetRow = rowCount++;
         geminiSectionRow = rowCount++;
+
+        termuxHeaderRow = rowCount++;
+        termuxAgentRow = rowCount++;
+        termuxSectionRow = rowCount++;
 
         if (notify && adapter != null) {
             adapter.notifyDataSetChanged();
@@ -434,6 +466,148 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
                 if (view instanceof TextCheckCell) {
                     ((TextCheckCell) view).setChecked(!getUserConfig().isGeminiSafe);
                 }
+            } else if (position == dynamicModelsRow) {
+                AlertDialog.Builder providerBuilder = new AlertDialog.Builder(getParentActivity());
+                providerBuilder.setTitle("Fetch Models From Provider");
+                final String[] labels = new String[]{"OpenAI / Local llama.cpp", "Gemini", "Claude"};
+                final String[] keys = new String[]{"openai", "gemini", "claude"};
+                providerBuilder.setItems(labels, (d, which) -> {
+                    String provider = keys[which];
+                    UserConfig uc = UserConfig.getInstance(currentAccount);
+                    String server = "gemini".equals(provider) ? uc.apiServerGoogle : ("claude".equals(provider) ? uc.apiServerClaude : uc.apiServer);
+                    String apiKey = "gemini".equals(provider) ? uc.apiKeyGoogle : ("claude".equals(provider) ? uc.apiKeyClaude : uc.apiKey);
+                    Toast.makeText(getParentActivity(), "Fetching models from " + labels[which] + "...", Toast.LENGTH_SHORT).show();
+                    org.telegram.messenger.ModelCacheHelper.fetchModels(getParentActivity(), provider, server, apiKey, true, new org.telegram.messenger.ModelCacheHelper.ModelsCallback() {
+                        @Override
+                        public void onSuccess(java.util.List<String> models, boolean fromCache) {
+                            if (getParentActivity() == null) return;
+                            AlertDialog.Builder modelBuilder = new AlertDialog.Builder(getParentActivity());
+                            modelBuilder.setTitle(labels[which] + " (" + models.size() + " models)");
+                            CharSequence[] items = models.toArray(new CharSequence[0]);
+                            modelBuilder.setItems(items, (md, mw) -> {
+                                uc.customModel = models.get(mw);
+                                uc.aiModel = 0;
+                                uc.saveConfig(false);
+                                lastModel = 0;
+                                updateRow(true);
+                                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_USER_PRINT);
+                                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateModel, 0);
+                                Toast.makeText(getParentActivity(), "Selected: " + models.get(mw), Toast.LENGTH_SHORT).show();
+                            });
+                            modelBuilder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                            showDialog(modelBuilder.create());
+                        }
+                        @Override
+                        public void onError(String error) {
+                            if (getParentActivity() == null) return;
+                            Toast.makeText(getParentActivity(), "Model fetch failed: " + error, Toast.LENGTH_LONG).show();
+                        }
+                    });
+                });
+                providerBuilder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(providerBuilder.create());
+            } else if (position == geminiThinkingBudgetRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Gemini Thinking Budget");
+                final CharSequence[] labels = new CharSequence[]{"Off (0)", "1024", "4096", "8000 (Default)", "16384", "24576", "Dynamic (-1)"};
+                final int[] vals = new int[]{0, 1024, 4096, 8000, 16384, 24576, -1};
+                builder.setItems(labels, (d, which) -> {
+                    getUserConfig().geminiThinkingBudget = vals[which];
+                    getUserConfig().saveConfig(false);
+                    if (adapter != null) adapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
+            } else if (position == topPRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Top-P");
+                final CharSequence[] labels = new CharSequence[]{"Default", "0.5", "0.7", "0.85", "0.9", "0.95", "1.0"};
+                final double[] vals = new double[]{-1.0, 0.5, 0.7, 0.85, 0.9, 0.95, 1.0};
+                builder.setItems(labels, (d, which) -> {
+                    getUserConfig().topP = vals[which];
+                    getUserConfig().saveConfig(false);
+                    if (adapter != null) adapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
+            } else if (position == topKRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Top-K");
+                final CharSequence[] labels = new CharSequence[]{"Default", "10", "20", "40", "64", "100"};
+                final int[] vals = new int[]{-1, 10, 20, 40, 64, 100};
+                builder.setItems(labels, (d, which) -> {
+                    getUserConfig().topK = vals[which];
+                    getUserConfig().saveConfig(false);
+                    if (adapter != null) adapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
+            } else if (position == minPRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Min-P (llama.cpp)");
+                final CharSequence[] labels = new CharSequence[]{"Default", "0.02", "0.05", "0.08", "0.1", "0.2"};
+                final double[] vals = new double[]{-1.0, 0.02, 0.05, 0.08, 0.1, 0.2};
+                builder.setItems(labels, (d, which) -> {
+                    getUserConfig().minP = vals[which];
+                    getUserConfig().saveConfig(false);
+                    if (adapter != null) adapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
+            } else if (position == repeatPenaltyRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Repeat Penalty (llama.cpp)");
+                final CharSequence[] labels = new CharSequence[]{"Default", "1.0", "1.05", "1.1", "1.15", "1.2", "1.3"};
+                final double[] vals = new double[]{-1.0, 1.0, 1.05, 1.1, 1.15, 1.2, 1.3};
+                builder.setItems(labels, (d, which) -> {
+                    getUserConfig().repeatPenalty = vals[which];
+                    getUserConfig().saveConfig(false);
+                    if (adapter != null) adapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
+            } else if (position == presencePenaltyRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Presence Penalty");
+                final CharSequence[] labels = new CharSequence[]{"Default", "0.0", "0.2", "0.5", "1.0", "1.5"};
+                final double[] vals = new double[]{-100.0, 0.0, 0.2, 0.5, 1.0, 1.5};
+                builder.setItems(labels, (d, which) -> {
+                    getUserConfig().presencePenalty = vals[which];
+                    getUserConfig().saveConfig(false);
+                    if (adapter != null) adapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
+            } else if (position == frequencyPenaltyRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Frequency Penalty");
+                final CharSequence[] labels = new CharSequence[]{"Default", "0.0", "0.2", "0.5", "1.0", "1.5"};
+                final double[] vals = new double[]{-100.0, 0.0, 0.2, 0.5, 1.0, 1.5};
+                builder.setItems(labels, (d, which) -> {
+                    getUserConfig().frequencyPenalty = vals[which];
+                    getUserConfig().saveConfig(false);
+                    if (adapter != null) adapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
+            } else if (position == seedRow) {
+                AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+                builder.setTitle("Seed");
+                final CharSequence[] labels = new CharSequence[]{"Random (-1)", "0", "42", "1234", "2026"};
+                final int[] vals = new int[]{-1, 0, 42, 1234, 2026};
+                builder.setItems(labels, (d, which) -> {
+                    getUserConfig().seed = vals[which];
+                    getUserConfig().saveConfig(false);
+                    if (adapter != null) adapter.notifyItemChanged(position);
+                });
+                builder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                showDialog(builder.create());
+            } else if (position == termuxAgentRow) {
+                getUserConfig().termuxAgentEnabled = !getUserConfig().termuxAgentEnabled;
+                getUserConfig().saveConfig(false);
+                if (view instanceof TextCheckCell) {
+                    ((TextCheckCell) view).setChecked(getUserConfig().termuxAgentEnabled);
+                }
             }
 
             AndroidUtilities.logEvent("aiParamItemClick", String.valueOf(position));
@@ -536,6 +710,10 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
                         headerCell.setText(LocaleController.getString("OpenAI", R.string.OpenAI));
                     } else if (position == geminiHeaderRow) {
                         headerCell.setText(LocaleController.getString("Gemini", R.string.Gemini));
+                    } else if (position == advancedHeaderRow) {
+                        headerCell.setText("Advanced Sampling (OpenAI / llama.cpp)");
+                    } else if (position == termuxHeaderRow) {
+                        headerCell.setText("Termux Agent");
                     }
                     break;
                 }
@@ -544,37 +722,64 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
                     String selectText;
                     String selectValue;
 
+                    UserConfig uc = UserConfig.getInstance(currentAccount);
                     if (position == aiModelRow) {
                         selectText = LocaleController.getString("AiModelTitle", R.string.AiModelTitle);
 
-                        int aiModel = UserConfig.getInstance(currentAccount).aiModel;
+                        int aiModel = uc.aiModel;
 
                         LinkedHashMap<Integer, AiModelBean> aiModelList
-                                = UserConfig.getInstance(currentAccount).aiModelList;
+                                = uc.aiModelList;
                         if (aiModelList != null && aiModelList.containsKey(aiModel)) {
                             AiModelBean aiModelBean = aiModelList.get(aiModel);
                             selectValue = aiModelBean != null? aiModelBean.getTips() : "";
                         } else {
                             selectValue = "";
                         }
+                    } else if (position == dynamicModelsRow) {
+                        selectText = "Fetch Models (Dynamic + Cached)";
+                        selectValue = "Tap to load";
                     } else if (position == customModelRow){
                         selectText = LocaleController.getString("CustomModel", R.string.CustomModel);
-                        selectValue = UserConfig.getInstance(currentAccount).customModel;
+                        selectValue = uc.customModel;
                     } else if (position == temperatureRow){
                         selectText = LocaleController.getString("TemperatureTitle", R.string.TemperatureTitle);
-                        selectValue = Double.toString(UserConfig.getInstance(currentAccount).temperature);
+                        selectValue = Double.toString(uc.temperature);
                     } else if (position == contextRow){
                         selectText = LocaleController.getString("ContextTitle", R.string.ContextTitle);
-                        selectValue = Integer.toString(UserConfig.getInstance(currentAccount).contextLimit);
+                        selectValue = Integer.toString(uc.contextLimit);
                     } else if (position == tokenLimitRow){
                         selectText = LocaleController.getString("TokenLimitTitle", R.string.TokenLimitTitle);
-                        int tokenLimit = UserConfig.getInstance(currentAccount).tokenLimit;
+                        int tokenLimit = uc.tokenLimit;
                         if (tokenLimit != -100) {
                             selectValue = Integer.toString(tokenLimit);
                         } else {
                             selectValue = LocaleController.getString("RepeatDisabled", R.string.RepeatDisabled);
                         }
-
+                    } else if (position == geminiThinkingBudgetRow) {
+                        selectText = "Gemini Thinking Budget";
+                        selectValue = uc.geminiThinkingBudget == 0 ? "Off" : (uc.geminiThinkingBudget == -1 ? "Dynamic" : String.valueOf(uc.geminiThinkingBudget));
+                    } else if (position == topPRow) {
+                        selectText = "Top-P";
+                        selectValue = uc.topP >= 0 ? String.valueOf(uc.topP) : "Default";
+                    } else if (position == topKRow) {
+                        selectText = "Top-K";
+                        selectValue = uc.topK > 0 ? String.valueOf(uc.topK) : "Default";
+                    } else if (position == minPRow) {
+                        selectText = "Min-P";
+                        selectValue = uc.minP >= 0 ? String.valueOf(uc.minP) : "Default";
+                    } else if (position == repeatPenaltyRow) {
+                        selectText = "Repeat Penalty";
+                        selectValue = uc.repeatPenalty > 0 ? String.valueOf(uc.repeatPenalty) : "Default";
+                    } else if (position == presencePenaltyRow) {
+                        selectText = "Presence Penalty";
+                        selectValue = (uc.presencePenalty >= -2.0 && uc.presencePenalty <= 2.0) ? String.valueOf(uc.presencePenalty) : "Default";
+                    } else if (position == frequencyPenaltyRow) {
+                        selectText = "Frequency Penalty";
+                        selectValue = (uc.frequencyPenalty >= -2.0 && uc.frequencyPenalty <= 2.0) ? String.valueOf(uc.frequencyPenalty) : "Default";
+                    } else if (position == seedRow) {
+                        selectText = "Seed";
+                        selectValue = uc.seed >= 0 ? String.valueOf(uc.seed) : "Random";
                     } else {
                         selectText = "";
                         selectValue = "";
@@ -631,6 +836,13 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
                         textCheckCell.setTextAndValueAndCheck(LocaleController.getString("OpenAiOldAgreementParametersTips", R.string.OpenAiOldAgreementParametersTips),
                                 LocaleController.getString("OpenAiOldAgreementAiParametersText", R.string.OpenAiOldAgreementAiParametersText),
                                 getUserConfig().isOldAgreement, false, false);
+                    } else if (position == termuxAgentRow) {
+                        boolean installed = org.telegram.messenger.TermuxAgentHelper.isTermuxInstalled(mContext);
+                        String subtitle = installed
+                                ? "Termux detected. Injects <termux_run> tool prompt."
+                                : "Termux not installed (install com.termux to enable).";
+                        textCheckCell.setTextAndValueAndCheck("Enable Termux Agent", subtitle,
+                                getUserConfig().termuxAgentEnabled, false, false);
                     }
                     break;
             }
@@ -639,22 +851,29 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
         @Override
         public int getItemViewType(int position) {
             if (position == aiParametersHeaderRow || position == defaultHeaderRow ||
-                    position == openAiHeaderRow || position == geminiHeaderRow) {
+                    position == openAiHeaderRow || position == geminiHeaderRow ||
+                    position == advancedHeaderRow || position == termuxHeaderRow) {
                 return VIEW_TYPE_HEADER;
-            } else if (position == aiModelRow || position == temperatureRow ||
-                    position == contextRow || position == tokenLimitRow ||
-                    position == customModelRow){
+            } else if (position == aiModelRow || position == dynamicModelsRow ||
+                    position == temperatureRow || position == contextRow ||
+                    position == tokenLimitRow || position == customModelRow ||
+                    position == geminiThinkingBudgetRow || position == topPRow ||
+                    position == topKRow || position == minPRow ||
+                    position == repeatPenaltyRow || position == presencePenaltyRow ||
+                    position == frequencyPenaltyRow || position == seedRow){
                 return VIEW_TYPE_SELECT;
             } else if (position == aiModelTipsRow ||
                     position == temperatureTipsRow || position == contextTipsRow ||
                     position == tokenLimitTipsRow){
                 return VIEW_TYPE_DETAIL_TIPS;
             } else if (position == defaultSectionRow || position == openAiSectionRow  ||
-                    position == geminiSectionRow){
+                    position == geminiSectionRow || position == advancedSectionRow ||
+                    position == termuxSectionRow){
                 return VIEW_TYPE_SHADOW;
             } else if (position == defaultRow){
                 return VIEW_TYPE_TEXT_DETAIL;
-            } else if (position == geminiSafeRow || position == openOldAgreementAiRow){
+            } else if (position == geminiSafeRow || position == openOldAgreementAiRow ||
+                    position == termuxAgentRow){
                 return TYPE_TEXT_CHECK;
             } else {
                 return 0;

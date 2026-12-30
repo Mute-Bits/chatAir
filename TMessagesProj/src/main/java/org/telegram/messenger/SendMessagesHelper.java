@@ -6410,12 +6410,18 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
 
         //添加系统prompt
-        if (!TextUtils.isEmpty(prompt)) {
+        String effectivePrompt = prompt != null ? prompt : "";
+        if (UserConfig.getInstance(currentAccount).termuxAgentEnabled) {
+            if (!effectivePrompt.isEmpty()) {
+                effectivePrompt += "\n\n";
+            }
+            effectivePrompt += TermuxAgentHelper.getAgentSystemPrompt();
+        }
+        if (!TextUtils.isEmpty(effectivePrompt)) {
             ChatMessage systemMessage = new ChatMessage();
             systemMessage.setRole(ChatMessageRole.SYSTEM.value());
 
-            List<ChatContent> contents = new ArrayList<>();
-            systemMessage.setContent(prompt);
+            systemMessage.setContent(effectivePrompt);
             chatMessageList.add(0, systemMessage);
         }
 
@@ -6756,8 +6762,30 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
         // o1不支持temperature以及tokenLimit，直接忽略配置
         if (!UserConfig.isJudgeByModelO(aiModel)) {
+            UserConfig uc = UserConfig.getInstance(currentAccount);
             chatCompletionRequest.setTemperature(temperature != -100 ? temperature : null);
             chatCompletionRequest.setMaxTokens(tokenLimit != -100 ? tokenLimit : null);
+            if (uc.topP >= 0.0 && uc.topP <= 1.0) {
+                chatCompletionRequest.setTopP(uc.topP);
+            }
+            if (uc.topK > 0) {
+                chatCompletionRequest.setTopK(uc.topK);
+            }
+            if (uc.minP >= 0.0 && uc.minP <= 1.0) {
+                chatCompletionRequest.setMinP(uc.minP);
+            }
+            if (uc.repeatPenalty > 0.0) {
+                chatCompletionRequest.setRepeatPenalty(uc.repeatPenalty);
+            }
+            if (uc.presencePenalty >= -2.0 && uc.presencePenalty <= 2.0) {
+                chatCompletionRequest.setPresencePenalty(uc.presencePenalty);
+            }
+            if (uc.frequencyPenalty >= -2.0 && uc.frequencyPenalty <= 2.0) {
+                chatCompletionRequest.setFrequencyPenalty(uc.frequencyPenalty);
+            }
+            if (uc.seed >= 0) {
+                chatCompletionRequest.setSeed(uc.seed);
+            }
         }
 
         BaseMessage baseMessage = new BaseMessage();
