@@ -130,6 +130,17 @@ public class UserConfig extends BaseController {
     public boolean isHideToolbar = defaultHideToolbar;
     public boolean isHideReasoning = defaultHideReasoning;
 
+    // Granular LLM & llama.cpp parameters
+    public int geminiThinkingBudget = 8000;
+    public double topP = -1.0;
+    public int topK = -1;
+    public double minP = -1.0;
+    public double repeatPenalty = -1.0;
+    public double presencePenalty = -100.0;
+    public double frequencyPenalty = -100.0;
+    public int seed = -1;
+    public boolean termuxAgentEnabled = false;
+
     public String apiKey;
     public String apiServer = defaultApiServer;
 

@@ -3,14 +3,12 @@
 
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
-            <base-config cleartextTrafficPermitted="true" />
             <certificates
                 overridePins="true"
                 src="system" />
             <certificates
                 overridePins="true"
                 src="user" />
-<!--            <certificates src="@raw/" />-->
         </trust-anchors>
     </base-config>
 

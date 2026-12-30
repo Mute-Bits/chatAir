@@ -6873,24 +6873,24 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
                         TLRPC.Message message = new TLRPC.TL_message();
 
-                        if (reasoningContent != null && tempMessage.reasoningMessage != null) {
-                            message.reasoningMessage = tempMessage.reasoningMessage + reasoningContent;
-                        } else if (content != null && tempMessage.message != null){
-                            message.message = tempMessage.message + content;
-                        } else {
-                            String processContent = "";
-                            // 处理content或者tempMessage.message为空的情况
-                            if (content != null) {
-                                processContent += content;
-                            }
-                            if (tempMessage.message != null) {
-                                processContent += tempMessage.message;
-                            }
-                            message.message = processContent;
+                        if (reasoningContent != null && !reasoningContent.isEmpty()) {
+                            String prevReasoning = tempMessage.reasoningMessage != null ? tempMessage.reasoningMessage : "";
+                            message.reasoningMessage = prevReasoning + reasoningContent;
+                        } else if (tempMessage.reasoningMessage != null && !tempMessage.reasoningMessage.isEmpty()) {
+                            message.reasoningMessage = tempMessage.reasoningMessage;
                         }
 
+                        String processContent = "";
+                        if (tempMessage.message != null) {
+                            processContent += tempMessage.message;
+                        }
+                        if (content != null) {
+                            processContent += content;
+                        }
+                        message.message = processContent;
+
                         if (message.message == null || message.message.isEmpty()) {
-                            if (message.reasoningMessage != null) {
+                            if (message.reasoningMessage != null && !message.reasoningMessage.isEmpty()) {
                                 message.message = generateRandomMessage();
                             } else {
                                 message.message = "";
@@ -7167,9 +7167,16 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         ChatGThinkingConfig chatGThinkingConfig = null;
 
         if (UserConfig.isThinkingGemini(aiModel)) {
-            chatGThinkingConfig = ChatGThinkingConfig.builder()
-                    .includeThoughts(true)
-                    .thinkingBudget(8000).build();
+            int budget = UserConfig.getInstance(currentAccount).geminiThinkingBudget;
+            if (budget != 0) {
+                chatGThinkingConfig = ChatGThinkingConfig.builder()
+                        .includeThoughts(true)
+                        .thinkingBudget(budget).build();
+            } else {
+                chatGThinkingConfig = ChatGThinkingConfig.builder()
+                        .includeThoughts(false)
+                        .thinkingBudget(0).build();
+            }
         }
 
         // 配置模型
