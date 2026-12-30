@@ -485,14 +485,25 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
                             modelBuilder.setTitle(labels[which] + " (" + models.size() + " models)");
                             CharSequence[] items = models.toArray(new CharSequence[0]);
                             modelBuilder.setItems(items, (md, mw) -> {
-                                uc.customModel = models.get(mw);
-                                uc.aiModel = 0;
+                                String selected = models.get(mw);
+                                int targetModelId;
+                                if ("gemini".equals(provider)) {
+                                    uc.customModelGemini = selected;
+                                    targetModelId = 899;
+                                } else if ("claude".equals(provider)) {
+                                    uc.customModelClaude = selected;
+                                    targetModelId = 999;
+                                } else {
+                                    uc.customModel = selected;
+                                    targetModelId = 0;
+                                }
+                                uc.aiModel = targetModelId;
                                 uc.saveConfig(false);
-                                lastModel = 0;
+                                lastModel = targetModelId;
                                 updateRow(true);
                                 NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateInterfaces, MessagesController.UPDATE_MASK_USER_PRINT);
-                                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateModel, 0);
-                                Toast.makeText(getParentActivity(), "Selected: " + models.get(mw), Toast.LENGTH_SHORT).show();
+                                NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.updateModel, targetModelId);
+                                Toast.makeText(getParentActivity(), "Selected (" + labels[which] + "): " + selected, Toast.LENGTH_SHORT).show();
                             });
                             modelBuilder.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
                             showDialog(modelBuilder.create());

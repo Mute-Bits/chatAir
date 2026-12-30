@@ -124,6 +124,8 @@ public class UserConfig extends BaseController {
     public int contextLimit = defaultContextLimit;
     public int tokenLimit = defaultTokenLimit;
     public String customModel;
+    public String customModelGemini;
+    public String customModelClaude;
     public boolean isOldAgreement = defaultOldAgreement;
     public boolean isGeminiSafe = defaultGeminiSafe;
 
@@ -294,6 +296,8 @@ public class UserConfig extends BaseController {
                         editor.putInt("contextLimit", contextLimit);
                         editor.putInt("tokenLimit", tokenLimit);
                         editor.putString("customModel", customModel);
+                        editor.putString("customModelGemini", customModelGemini);
+                        editor.putString("customModelClaude", customModelClaude);
                         editor.putString("apiKey", apiKey);
                         editor.putString("apiServer", apiServer);
                         editor.putString("apiKeyGoogle", apiKeyGoogle);
@@ -524,6 +528,8 @@ public class UserConfig extends BaseController {
                 contextLimit = preferences.getInt("contextLimit", defaultContextLimit);
                 tokenLimit = preferences.getInt("tokenLimit", defaultTokenLimit);
                 customModel = preferences.getString("customModel", defaultCustomModel);
+                customModelGemini = preferences.getString("customModelGemini", "gemini-2.5-flash");
+                customModelClaude = preferences.getString("customModelClaude", "claude-3-7-sonnet-20250219");
                 isOldAgreement = preferences.getBoolean("oldAgreement", defaultOldAgreement);
                 isGeminiSafe = preferences.getBoolean("geminiSafe", defaultGeminiSafe);
                 geminiThinkingBudget = preferences.getInt("geminiThinkingBudget", 8000);
@@ -565,6 +571,8 @@ public class UserConfig extends BaseController {
         } else {
             aiModelList = new LinkedHashMap<>();
         }
+        aiModelList.put(899, new AiModelBean("Gemini Custom", "gemini-2.5-flash", true));
+        aiModelList.put(999, new AiModelBean("Claude Custom", "claude-3-7-sonnet-20250219", true));
         aiModelList.put(15, new AiModelBean("GPT-4o mini", "gpt-4o-mini", true));
         aiModelList.put(13, new AiModelBean("GPT-4o", "gpt-4o", true));
         aiModelList.put(17, new AiModelBean("GPT-4o-0806", "gpt-4o-2024-08-06", false));
@@ -736,6 +744,10 @@ public class UserConfig extends BaseController {
                 if (aiModel == 0) {
                     // 自定义model
                     aiModelName = UserConfig.getInstance(currentAccount).customModel;
+                } else if (aiModel == 899) {
+                    aiModelName = UserConfig.getInstance(currentAccount).customModelGemini;
+                } else if (aiModel == 999) {
+                    aiModelName = UserConfig.getInstance(currentAccount).customModelClaude;
                 } else {
                     AiModelBean bean = aiModelList.get(aiModel);
                     if (bean != null) {
@@ -766,8 +778,10 @@ public class UserConfig extends BaseController {
                         // 系统默认
                         aiModelReal = UserConfig.getInstance(currentAccount).customModel;
                     }
-
-
+                } else if (aiModel == 899) {
+                    aiModelReal = UserConfig.getInstance(currentAccount).customModelGemini;
+                } else if (aiModel == 999) {
+                    aiModelReal = UserConfig.getInstance(currentAccount).customModelClaude;
                 } else {
                     AiModelBean bean = aiModelList.get(aiModel);
                     if (bean != null) {
@@ -883,6 +897,7 @@ public class UserConfig extends BaseController {
         if (aiModel == 906) return true;
         if (aiModel == 907) return true;
         if (aiModel == 908) return true;
+        if (aiModel == 999) return true;
 
         return false;
     }
@@ -910,6 +925,7 @@ public class UserConfig extends BaseController {
         if (aiModel == 821) return true;
         if (aiModel == 822) return true;
         if (aiModel == 823) return true;
+        if (aiModel == 899) return true;
         return false;
     }
 
@@ -938,6 +954,7 @@ public class UserConfig extends BaseController {
         if (aiModel == 821) return true;
         if (aiModel == 822) return true;
         if (aiModel == 823) return true;
+        if (aiModel == 899) return true;
 
         return false;
     }
