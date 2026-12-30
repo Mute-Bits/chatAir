@@ -5987,6 +5987,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 tokenLimit = UserConfig.getInstance(currentAccount).tokenLimit;
             }
 
+            if (TermuxAgentHelper.isAgentEnabledForChat(currentAccount, user.id)) {
+                String agentPrompt = TermuxAgentHelper.getAgentSystemPrompt();
+                prompt = TextUtils.isEmpty(prompt) ? agentPrompt : (prompt + "\n\n" + agentPrompt);
+            }
+
             // 执行不同的模型
             if (isGemini) {
                 sendMessageGoogle(aiModelReal, prompt, temperature, tokenLimit, aiModel, originalPath,
@@ -6410,18 +6415,11 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         }
 
         //添加系统prompt
-        String effectivePrompt = prompt != null ? prompt : "";
-        if (UserConfig.getInstance(currentAccount).termuxAgentEnabled) {
-            if (!effectivePrompt.isEmpty()) {
-                effectivePrompt += "\n\n";
-            }
-            effectivePrompt += TermuxAgentHelper.getAgentSystemPrompt();
-        }
-        if (!TextUtils.isEmpty(effectivePrompt)) {
+        if (!TextUtils.isEmpty(prompt)) {
             ChatMessage systemMessage = new ChatMessage();
             systemMessage.setRole(ChatMessageRole.SYSTEM.value());
 
-            systemMessage.setContent(effectivePrompt);
+            systemMessage.setContent(prompt);
             chatMessageList.add(0, systemMessage);
         }
 
@@ -6708,6 +6706,30 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
         //发送接收后，考虑改为已读状态
         AccountInstance.getInstance(currentAccount).getMessagesController().processUpdates(message, false);
+        notifyTermuxToolCallsIfPresent(userId, content);
+    }
+
+    private void notifyTermuxToolCallsIfPresent(long dialogId, String text) {
+        if (TextUtils.isEmpty(text) || dialogId == 0) return;
+        if (!TermuxAgentHelper.isAgentEnabledForChat(currentAccount, dialogId)) return;
+        if (!TermuxAgentHelper.parseToolCalls(text).isEmpty()) {
+            AndroidUtilities.runOnUIThread(() ->
+                    getNotificationCenter().postNotificationName(
+                            NotificationCenter.termuxToolCallsDetected, dialogId, text));
+        }
+    }
+
+    private void notifyLatestStreamedToolCalls(long dialogId) {
+        if (streamMessages == null || streamMessages.isEmpty()) return;
+        String lastText = null;
+        for (TLRPC.Message m : streamMessages.values()) {
+            if (m != null && m.dialog_id == dialogId && !TextUtils.isEmpty(m.message)) {
+                lastText = m.message;
+            }
+        }
+        if (!TextUtils.isEmpty(lastText)) {
+            notifyTermuxToolCallsIfPresent(dialogId, lastText);
+        }
     }
 
     private void sendMessageOpenAI(String aiModelReal, final String prompt, Double temperature,
@@ -6979,6 +7001,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
                 @Override
                 public void onCompletion() {
+                    notifyLatestStreamedToolCalls(baseMessage.getDialog_id());
                     AndroidUtilities.runOnUIThread(() -> {
                         getNotificationCenter().postNotificationName(NotificationCenter.cancelRequest);
                         setRequesting(false);
@@ -7463,6 +7486,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
                 @Override
                 public void onCompletion() {
+                    notifyLatestStreamedToolCalls(baseMessage.getDialog_id());
                     AndroidUtilities.runOnUIThread(() -> {
                         getNotificationCenter().postNotificationName(NotificationCenter.cancelRequest);
                         setRequesting(false);
@@ -7779,6 +7803,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
 
                 @Override
                 public void onCompletion() {
+                    notifyLatestStreamedToolCalls(baseMessage.getDialog_id());
                     AndroidUtilities.runOnUIThread(() -> {
                         getNotificationCenter().postNotificationName(NotificationCenter.cancelRequest);
                         setRequesting(false);

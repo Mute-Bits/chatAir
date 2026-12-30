@@ -99,6 +99,50 @@
              border-color: #444;
         }
 
+        details.chatair-card {
+            border: 1px solid rgba(0, 0, 0, 0.12);
+            border-radius: 10px;
+            margin: 10px 0;
+            padding: 6px 10px;
+            background: rgba(0, 122, 255, 0.04);
+        }
+        details.chatair-thought {
+            border-left: 3px solid #3390ec;
+            background: rgba(51, 144, 236, 0.06);
+        }
+        details.chatair-tool {
+            border-left: 3px solid #2ea6ff;
+            background: rgba(46, 166, 255, 0.07);
+        }
+        details.chatair-code {
+            padding: 0;
+            overflow: hidden;
+            background: #272822;
+            border-color: rgba(0, 0, 0, 0.18);
+        }
+        details.chatair-card > summary {
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.88em;
+            color: #3390ec;
+            user-select: none;
+            list-style: none;
+            outline: none;
+            padding: 4px 2px;
+        }
+        details.chatair-code > summary {
+            padding: 6px 12px;
+            background: rgba(255, 255, 255, 0.08);
+            color: #e6db74;
+        }
+        details.chatair-code > pre {
+            margin: 0 !important;
+        }
+        body.night-mode details.chatair-card {
+            border-color: rgba(255, 255, 255, 0.14);
+            background: rgba(51, 144, 236, 0.1);
+        }
+
     </style>
     <script>
 
@@ -110,6 +154,26 @@
             theme: isNightMode === true ? 'dark' : 'default',
         });
 
+        function formatTermuxTools(md) {
+            if (!md) return "";
+            md = md.replace(/<termux_run>([\s\S]*?)<\/termux_run>/gi, function (_, cmd) {
+                return '\n\n<details class="chatair-card chatair-tool" open><summary>Terminal Command</summary>\n\n```bash\n' + cmd.trim() + '\n```\n\n</details>\n\n';
+            });
+            md = md.replace(/<termux_read\s+path="([^"]+)"\s*\/?>/gi, function (_, p) {
+                return '\n\n<details class="chatair-card chatair-tool"><summary>Read File: ' + p + '</summary>\n\n`' + p + '`\n\n</details>\n\n';
+            });
+            md = md.replace(/<termux_list\s+path="([^"]+)"\s*\/?>/gi, function (_, p) {
+                return '\n\n<details class="chatair-card chatair-tool"><summary>List Directory: ' + p + '</summary>\n\n`' + p + '`\n\n</details>\n\n';
+            });
+            md = md.replace(/<termux_write\s+path="([^"]+)"\s*>([\s\S]*?)<\/termux_write>/gi, function (_, p, body) {
+                return '\n\n<details class="chatair-card chatair-tool"><summary>Write File: ' + p + '</summary>\n\n```\n' + body + '\n```\n\n</details>\n\n';
+            });
+            md = md.replace(/<termux_edit\s+path="([^"]+)"\s*>\s*<old>([\s\S]*?)<\/old>\s*<new>([\s\S]*?)<\/new>\s*<\/termux_edit>/gi, function (_, p, o, n) {
+                return '\n\n<details class="chatair-card chatair-tool"><summary>Edit File: ' + p + '</summary>\n\n```diff\n- ' + o + '\n+ ' + n + '\n```\n\n</details>\n\n';
+            });
+            return md;
+        }
+
         // 等待页面加载完成
         window.onload = function () {
 
@@ -120,7 +184,7 @@
             document.documentElement.style.setProperty('--base-font-size', `${androidFontSize}px`);
 
             // 从 Android 接口获取 Markdown 内容
-            const markdownContent = AndroidInterface.getMarkdownContent();
+            const markdownContent = formatTermuxTools(AndroidInterface.getMarkdownContent());
             // 使用 marked 解析 Markdown
             const parsedContent = marked.parse(markdownContent);
             // 渲染解析后的 HTML 内容到页面
@@ -134,6 +198,18 @@
             } else {
                 bodyElement.classList.remove('night-mode');
             }
+
+            // Make blockquotes (thoughts/reasoning) collapsible
+            contentElement.querySelectorAll('blockquote').forEach(function (bq) {
+                if (bq.closest('details')) return;
+                const d = document.createElement('details');
+                d.className = 'chatair-card chatair-thought';
+                const s = document.createElement('summary');
+                s.textContent = 'Thought Process (tap to expand)';
+                d.appendChild(s);
+                bq.parentNode.insertBefore(d, bq);
+                d.appendChild(bq);
+            });
 
             // 使用 MathJax 渲染数学公式
             MathJax.typeset();
@@ -155,6 +231,27 @@
             hljs.addPlugin(copyButtonPlugin);
 
             hljs.highlightAll();
+
+            // Make code blocks collapsible with language + line count header
+            contentElement.querySelectorAll('pre').forEach(function (pre) {
+                if (pre.closest('details.chatair-code')) return;
+                const code = pre.querySelector('code');
+                let lang = 'code';
+                let lines = 0;
+                if (code) {
+                    const cls = (code.className || '').match(/language-([a-zA-Z0-9_+-]+)/);
+                    if (cls && cls[1]) lang = cls[1];
+                    lines = (code.textContent || '').split('\n').length;
+                }
+                const d = document.createElement('details');
+                d.className = 'chatair-card chatair-code';
+                d.open = true;
+                const s = document.createElement('summary');
+                s.textContent = lang + ' (' + lines + ' lines)';
+                d.appendChild(s);
+                pre.parentNode.insertBefore(d, pre);
+                d.appendChild(pre);
+            });
 
         };
 

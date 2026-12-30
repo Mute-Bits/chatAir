@@ -42,11 +42,76 @@ public class TermuxAgentHelper {
     public static final String DEFAULT_SHELL = "/data/data/com.termux/files/usr/bin/bash";
     public static final String DEFAULT_WORKDIR = "/data/data/com.termux/files/home";
 
+    public static final int MODE_INHERIT = 0;
+    public static final int MODE_ENABLED = 1;
+    public static final int MODE_DISABLED = 2;
+
+    public static final int APPROVE_INHERIT = 0;
+    public static final int APPROVE_AUTO = 1;
+    public static final int APPROVE_ASK = 2;
+
     private static final int MAX_RESULT_CHARS = 6000;
     private static final java.util.concurrent.ConcurrentHashMap<Long, Integer> AUTO_STEP_COUNTS = new java.util.concurrent.ConcurrentHashMap<>();
 
+    private static android.content.SharedPreferences getChatPrefs(int account) {
+        return ApplicationLoader.applicationContext.getSharedPreferences(
+                "chatair_chat_agent_" + account, Context.MODE_PRIVATE);
+    }
+
+    public static int getChatAgentMode(int account, long dialogId) {
+        return getChatPrefs(account).getInt("agent_mode_" + dialogId, MODE_INHERIT);
+    }
+
+    public static void setChatAgentMode(int account, long dialogId, int mode) {
+        getChatPrefs(account).edit().putInt("agent_mode_" + dialogId, mode).apply();
+    }
+
+    public static int getChatAutoApproveMode(int account, long dialogId) {
+        return getChatPrefs(account).getInt("auto_approve_" + dialogId, APPROVE_INHERIT);
+    }
+
+    public static void setChatAutoApproveMode(int account, long dialogId, int mode) {
+        getChatPrefs(account).edit().putInt("auto_approve_" + dialogId, mode).apply();
+    }
+
+    public static String getChatWorkdir(int account, long dialogId) {
+        String dir = getChatPrefs(account).getString("workdir_" + dialogId, DEFAULT_WORKDIR);
+        return TextUtils.isEmpty(dir) ? DEFAULT_WORKDIR : dir;
+    }
+
+    public static void setChatWorkdir(int account, long dialogId, String workdir) {
+        getChatPrefs(account).edit().putString("workdir_" + dialogId,
+                TextUtils.isEmpty(workdir) ? DEFAULT_WORKDIR : workdir.trim()).apply();
+    }
+
+    public static void resetChatSettings(int account, long dialogId) {
+        getChatPrefs(account).edit()
+                .remove("agent_mode_" + dialogId)
+                .remove("auto_approve_" + dialogId)
+                .remove("workdir_" + dialogId)
+                .apply();
+    }
+
+    public static boolean isAgentEnabledForChat(int account, long dialogId) {
+        int mode = getChatAgentMode(account, dialogId);
+        if (mode == MODE_ENABLED) return true;
+        if (mode == MODE_DISABLED) return false;
+        return UserConfig.getInstance(account).termuxAgentEnabled;
+    }
+
+    public static boolean isAutoApproveForChat(int account, long dialogId) {
+        int mode = getChatAutoApproveMode(account, dialogId);
+        if (mode == APPROVE_AUTO) return true;
+        if (mode == APPROVE_ASK) return false;
+        return UserConfig.getInstance(account).termuxAgentAutoLoop;
+    }
+
     public static void resetAutoSteps(long dialogId) {
         AUTO_STEP_COUNTS.remove(dialogId);
+    }
+
+    public static int getAutoSteps(long dialogId) {
+        return AUTO_STEP_COUNTS.getOrDefault(dialogId, 0);
     }
 
     public static boolean consumeAutoStep(long dialogId, int maxSteps) {
@@ -229,6 +294,18 @@ public class TermuxAgentHelper {
             sb.append("STDERR:\n```\n").append(err).append("\n```\n");
         }
         return sb.toString().trim();
+    }
+
+    public static String formatToolCallsForDisplay(String text) {
+        if (TextUtils.isEmpty(text)) return text;
+        if (!text.contains("<termux_") && !text.contains("<TERMUX_")) return text;
+        String out = text;
+        out = RUN_PATTERN.matcher(out).replaceAll("\n**Terminal Command**\n```bash\n$1\n```\n");
+        out = READ_PATTERN.matcher(out).replaceAll("\n**Read File:** `$1`\n");
+        out = LIST_PATTERN.matcher(out).replaceAll("\n**List Directory:** `$1`\n");
+        out = WRITE_PATTERN.matcher(out).replaceAll("\n**Write File:** `$1`\n```\n$2\n```\n");
+        out = EDIT_PATTERN.matcher(out).replaceAll("\n**Edit File:** `$1`\n```diff\n- $2\n+ $3\n```\n");
+        return out;
     }
 
     public static String getAgentSystemPrompt() {
