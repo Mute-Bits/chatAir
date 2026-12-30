@@ -308,6 +308,15 @@ public class UserConfig extends BaseController {
                         editor.putBoolean("switchSubtitleContent", switchSubtitleContent);
                         editor.putBoolean("oldAgreement", isOldAgreement);
                         editor.putBoolean("geminiSafe", isGeminiSafe);
+                        editor.putInt("geminiThinkingBudget", geminiThinkingBudget);
+                        editor.putString("topP", String.valueOf(topP));
+                        editor.putInt("topK", topK);
+                        editor.putString("minP", String.valueOf(minP));
+                        editor.putString("repeatPenalty", String.valueOf(repeatPenalty));
+                        editor.putString("presencePenalty", String.valueOf(presencePenalty));
+                        editor.putString("frequencyPenalty", String.valueOf(frequencyPenalty));
+                        editor.putInt("seed", seed);
+                        editor.putBoolean("termuxAgentEnabled", termuxAgentEnabled);
                         editor.putBoolean("hideToolbar", isHideToolbar);
                         editor.putBoolean("hideReasoning", isHideReasoning);
                     }
@@ -517,6 +526,15 @@ public class UserConfig extends BaseController {
                 customModel = preferences.getString("customModel", defaultCustomModel);
                 isOldAgreement = preferences.getBoolean("oldAgreement", defaultOldAgreement);
                 isGeminiSafe = preferences.getBoolean("geminiSafe", defaultGeminiSafe);
+                geminiThinkingBudget = preferences.getInt("geminiThinkingBudget", 8000);
+                topP = Double.parseDouble(preferences.getString("topP", "-1.0"));
+                topK = preferences.getInt("topK", -1);
+                minP = Double.parseDouble(preferences.getString("minP", "-1.0"));
+                repeatPenalty = Double.parseDouble(preferences.getString("repeatPenalty", "-1.0"));
+                presencePenalty = Double.parseDouble(preferences.getString("presencePenalty", "-100.0"));
+                frequencyPenalty = Double.parseDouble(preferences.getString("frequencyPenalty", "-100.0"));
+                seed = preferences.getInt("seed", -1);
+                termuxAgentEnabled = preferences.getBoolean("termuxAgentEnabled", false);
                 apiKey = preferences.getString("apiKey", "");
                 apiServer = preferences.getString("apiServer", defaultApiServer);
                 streamResponses = preferences.getBoolean("streamResponses", defaultStreamResponses);

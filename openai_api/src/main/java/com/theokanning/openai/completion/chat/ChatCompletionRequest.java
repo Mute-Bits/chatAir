@@ -101,4 +101,16 @@ public class ChatCompletionRequest<T> {
      * A unique identifier representing your end-user, which will help OpenAI to monitor and detect abuse.
      */
     String user;
+
+    @JsonProperty("top_k")
+    Integer topK;
+
+    @JsonProperty("min_p")
+    Double minP;
+
+    @JsonProperty("repeat_penalty")
+    Double repeatPenalty;
+
+    @JsonProperty("seed")
+    Integer seed;
 }
