@@ -971,6 +971,9 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
     private final static int OPTION_SHARE_CHAT = 51;
 
     private final static int OPTION_RENDER_CHAT = 52;
+    private final static int OPTION_COPY_CODE = 53;
+    private final static int OPTION_REGENERATE = 54;
+    private final static int OPTION_RUN_TERMUX = 55;
     private final static int OPTION_SEND_NOW = 100;
     private final static int OPTION_EDIT_SCHEDULE_TIME = 102;
     private final static int OPTION_SPEED_PROMO = 103;
@@ -23908,6 +23911,22 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                                     R.string.RenderAdvancedMarkdown));
                             options.add(OPTION_RENDER_CHAT);
                             icons.add(R.drawable.msg_photo_text);
+
+                            String rawMsgText = message.messageOwner != null && message.messageOwner.message != null
+                                    ? message.messageOwner.message : "";
+                            if (rawMsgText.contains("```")) {
+                                items.add("Copy Code");
+                                options.add(OPTION_COPY_CODE);
+                                icons.add(R.drawable.msg_copy);
+                            }
+                            if (!org.telegram.messenger.TermuxAgentHelper.extractCommands(rawMsgText).isEmpty()) {
+                                items.add("Run in Termux");
+                                options.add(OPTION_RUN_TERMUX);
+                                icons.add(R.drawable.msg_retry);
+                            }
+                            items.add("Regenerate");
+                            options.add(OPTION_REGENERATE);
+                            icons.add(R.drawable.msg_retry);
                         }
                         if (!isThreadChat() && chatMode != MODE_SCHEDULED && currentChat != null && (currentChat.has_link || message.hasReplies()) && currentChat.megagroup && message.canViewThread()) {
                             if (message.hasReplies()) {
@@ -25828,6 +25847,72 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
                 DialogsActivity fragment = new DialogsActivity(args);
                 fragment.setDelegate(this);
                 presentFragment(fragment);
+                break;
+            }
+            case OPTION_COPY_CODE: {
+                if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.message != null) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("```(?:[a-zA-Z0-9_+-]*\\n)?([\\s\\S]*?)```").matcher(selectedObject.messageOwner.message);
+                    java.util.ArrayList<String> blocks = new java.util.ArrayList<>();
+                    while (m.find()) {
+                        String code = m.group(1);
+                        if (code != null && !code.trim().isEmpty()) {
+                            blocks.add(code.trim());
+                        }
+                    }
+                    if (blocks.size() == 1) {
+                        AndroidUtilities.addToClipboard(blocks.get(0));
+                        android.widget.Toast.makeText(getParentActivity(), "Code copied to clipboard", android.widget.Toast.LENGTH_SHORT).show();
+                    } else if (blocks.size() > 1 && getParentActivity() != null) {
+                        CharSequence[] labels = new CharSequence[blocks.size()];
+                        for (int i = 0; i < blocks.size(); i++) {
+                            String preview = blocks.get(i).replace('\n', ' ');
+                            if (preview.length() > 48) preview = preview.substring(0, 48) + "...";
+                            labels[i] = "Block " + (i + 1) + ": " + preview;
+                        }
+                        AlertDialog.Builder b = new AlertDialog.Builder(getParentActivity());
+                        b.setTitle("Copy Code Block");
+                        b.setItems(labels, (d, which) -> {
+                            AndroidUtilities.addToClipboard(blocks.get(which));
+                            android.widget.Toast.makeText(getParentActivity(), "Code block " + (which + 1) + " copied", android.widget.Toast.LENGTH_SHORT).show();
+                        });
+                        b.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                        showDialog(b.create());
+                    }
+                }
+                break;
+            }
+            case OPTION_RUN_TERMUX: {
+                if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.message != null && getParentActivity() != null) {
+                    java.util.List<String> cmds = org.telegram.messenger.TermuxAgentHelper.extractCommands(selectedObject.messageOwner.message);
+                    if (!cmds.isEmpty()) {
+                        String cmd = cmds.get(0);
+                        boolean ok = org.telegram.messenger.TermuxAgentHelper.runCommand(getParentActivity(), cmd, null, false);
+                        android.widget.Toast.makeText(getParentActivity(),
+                                ok ? "Sent to Termux: " + cmd : "Failed to invoke Termux (check installation & RUN_COMMAND permission)",
+                                android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }
+                break;
+            }
+            case OPTION_REGENERATE: {
+                if (selectedObject != null && messages != null && !messages.isEmpty()) {
+                    int idx = messages.indexOf(selectedObject);
+                    String lastUserPrompt = null;
+                    if (idx >= 0) {
+                        for (int i = idx + 1; i < messages.size(); i++) {
+                            MessageObject mo = messages.get(i);
+                            if (mo != null && mo.isOut() && mo.messageOwner != null && mo.messageOwner.message != null && !mo.messageOwner.message.trim().isEmpty()) {
+                                lastUserPrompt = mo.messageOwner.message;
+                                break;
+                            }
+                        }
+                    }
+                    if (lastUserPrompt != null) {
+                        getSendMessagesHelper().sendMessage(lastUserPrompt, dialog_id, null, null, null, true, null, null, null, true, 0, null, false);
+                    } else if (getParentActivity() != null) {
+                        android.widget.Toast.makeText(getParentActivity(), "No preceding user prompt found", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                }
                 break;
             }
             case OPTION_COPY: {
