@@ -25883,13 +25883,40 @@ public class ChatActivity extends BaseFragment implements NotificationCenter.Not
             }
             case OPTION_RUN_TERMUX: {
                 if (selectedObject != null && selectedObject.messageOwner != null && selectedObject.messageOwner.message != null && getParentActivity() != null) {
-                    java.util.List<String> cmds = org.telegram.messenger.TermuxAgentHelper.extractCommands(selectedObject.messageOwner.message);
-                    if (!cmds.isEmpty()) {
-                        String cmd = cmds.get(0);
-                        boolean ok = org.telegram.messenger.TermuxAgentHelper.runCommand(getParentActivity(), cmd, null, false);
+                    java.util.List<org.telegram.messenger.TermuxAgentHelper.ToolCall> calls =
+                            org.telegram.messenger.TermuxAgentHelper.parseToolCalls(selectedObject.messageOwner.message);
+                    if (calls.isEmpty()) break;
+
+                    org.telegram.messenger.TermuxResultService.setResultListener((resDialogId, toolName, toolLabel, exitCode, stdout, stderr, errMsg) -> {
+                        if (resDialogId == dialog_id) {
+                            String formatted = org.telegram.messenger.TermuxAgentHelper.formatResultForLlm(
+                                    toolName, toolLabel, exitCode, stdout, stderr, errMsg);
+                            getSendMessagesHelper().sendMessage(formatted, dialog_id, null, null, null, true, null, null, null, true, 0, null, false);
+                        }
+                    });
+
+                    if (calls.size() == 1) {
+                        org.telegram.messenger.TermuxAgentHelper.ToolCall call = calls.get(0);
+                        boolean ok = org.telegram.messenger.TermuxAgentHelper.dispatchToolCall(getParentActivity(), call, dialog_id, null, true);
                         android.widget.Toast.makeText(getParentActivity(),
-                                ok ? "Sent to Termux: " + cmd : "Failed to invoke Termux (check installation & RUN_COMMAND permission)",
+                                ok ? "Running in Termux: " + call.label : "Failed to invoke Termux (check installation & RUN_COMMAND permission)",
                                 android.widget.Toast.LENGTH_LONG).show();
+                    } else {
+                        CharSequence[] labels = new CharSequence[calls.size()];
+                        for (int i = 0; i < calls.size(); i++) {
+                            labels[i] = calls.get(i).label;
+                        }
+                        AlertDialog.Builder tb = new AlertDialog.Builder(getParentActivity());
+                        tb.setTitle("Run Termux Agent Tool");
+                        tb.setItems(labels, (d, which) -> {
+                            org.telegram.messenger.TermuxAgentHelper.ToolCall call = calls.get(which);
+                            boolean ok = org.telegram.messenger.TermuxAgentHelper.dispatchToolCall(getParentActivity(), call, dialog_id, null, true);
+                            android.widget.Toast.makeText(getParentActivity(),
+                                    ok ? "Running in Termux: " + call.label : "Failed to invoke Termux",
+                                    android.widget.Toast.LENGTH_LONG).show();
+                        });
+                        tb.setNegativeButton(LocaleController.getString("Cancel", R.string.Cancel), null);
+                        showDialog(tb.create());
                     }
                 }
                 break;

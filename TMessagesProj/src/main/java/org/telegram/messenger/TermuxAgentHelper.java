@@ -1,8 +1,11 @@
 package org.telegram.messenger;
 
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.os.Build;
+import android.text.TextUtils;
 
 import androidx.core.content.ContextCompat;
 
@@ -12,8 +15,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Helper for invoking Termux's RUN_COMMAND intent API so ChatAir LLMs
- * can execute shell commands in a local Linux environment when Termux is installed.
+ * Full Termux agent tool-calling helper using Termux's RUN_COMMAND intent API
+ * with PendingIntent result capture via {@link TermuxResultService}.
+ *
+ * Supported tool tags:
+ *   <termux_run>shell command</termux_run>
+ *   <termux_read path="/path/to/file"/>
+ *   <termux_write path="/path/to/file">content</termux_write>
+ *   <termux_edit path="/path/to/file"><old>...</old><new>...</new></termux_edit>
+ *   <termux_list path="/path/to/dir"/>
  */
 public class TermuxAgentHelper {
 
@@ -27,12 +37,35 @@ public class TermuxAgentHelper {
     public static final String EXTRA_WORKDIR = "com.termux.RUN_COMMAND_WORKDIR";
     public static final String EXTRA_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND";
     public static final String EXTRA_SESSION_ACTION = "com.termux.RUN_COMMAND_SESSION_ACTION";
+    public static final String EXTRA_PENDING_INTENT = "com.termux.RUN_COMMAND_PENDING_INTENT";
 
     public static final String DEFAULT_SHELL = "/data/data/com.termux/files/usr/bin/bash";
     public static final String DEFAULT_WORKDIR = "/data/data/com.termux/files/home";
 
-    private static final Pattern TOOL_BLOCK_PATTERN =
+    private static final int MAX_RESULT_CHARS = 6000;
+
+    private static final Pattern RUN_PATTERN =
             Pattern.compile("<termux_run>\\s*([\\s\\S]*?)\\s*</termux_run>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern READ_PATTERN =
+            Pattern.compile("<termux_read\\s+path=\"([^\"]+)\"\\s*/?>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LIST_PATTERN =
+            Pattern.compile("<termux_list\\s+path=\"([^\"]+)\"\\s*/?>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern WRITE_PATTERN =
+            Pattern.compile("<termux_write\\s+path=\"([^\"]+)\"\\s*>([\\s\\S]*?)</termux_write>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern EDIT_PATTERN =
+            Pattern.compile("<termux_edit\\s+path=\"([^\"]+)\"\\s*>\\s*<old>([\\s\\S]*?)</old>\\s*<new>([\\s\\S]*?)</new>\\s*</termux_edit>", Pattern.CASE_INSENSITIVE);
+
+    public static class ToolCall {
+        public final String name;
+        public final String label;
+        public final String shellCommand;
+
+        public ToolCall(String name, String label, String shellCommand) {
+            this.name = name;
+            this.label = label;
+            this.shellCommand = shellCommand;
+        }
+    }
 
     public static boolean isTermuxInstalled(Context context) {
         if (context == null) return false;
@@ -50,24 +83,106 @@ public class TermuxAgentHelper {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    public static Intent buildRunCommandIntent(String shellCommand, String workdir, boolean background) {
+    private static String shellQuote(String s) {
+        if (s == null) return "''";
+        return "'" + s.replace("'", "'\"'\"'") + "'";
+    }
+
+    public static List<ToolCall> parseToolCalls(String text) {
+        List<ToolCall> calls = new ArrayList<>();
+        if (TextUtils.isEmpty(text)) return calls;
+
+        Matcher mRun = RUN_PATTERN.matcher(text);
+        while (mRun.find()) {
+            String cmd = mRun.group(1);
+            if (cmd != null && !cmd.trim().isEmpty()) {
+                String c = cmd.trim();
+                String shortLabel = c.length() > 42 ? c.substring(0, 42) + "..." : c;
+                calls.add(new ToolCall("run_command", "Run: " + shortLabel, c));
+            }
+        }
+
+        Matcher mRead = READ_PATTERN.matcher(text);
+        while (mRead.find()) {
+            String path = mRead.group(1);
+            calls.add(new ToolCall("read_file", "Read: " + path, "cat -n -- " + shellQuote(path)));
+        }
+
+        Matcher mList = LIST_PATTERN.matcher(text);
+        while (mList.find()) {
+            String path = mList.group(1);
+            calls.add(new ToolCall("list_dir", "List: " + path, "ls -la -- " + shellQuote(path)));
+        }
+
+        Matcher mWrite = WRITE_PATTERN.matcher(text);
+        while (mWrite.find()) {
+            String path = mWrite.group(1);
+            String content = mWrite.group(2);
+            String marker = "__CHATAIR_EOF_" + Math.abs(content.hashCode()) + "__";
+            String cmd = "mkdir -p \"$(dirname " + shellQuote(path) + ")\" && cat <<'" + marker + "' > " + shellQuote(path) + "\n" + content + "\n" + marker;
+            calls.add(new ToolCall("write_file", "Write: " + path, cmd));
+        }
+
+        Matcher mEdit = EDIT_PATTERN.matcher(text);
+        while (mEdit.find()) {
+            String path = mEdit.group(1);
+            String oldText = mEdit.group(2);
+            String newText = mEdit.group(3);
+            String py = "import sys; p=" + toPyStr(path) + "; o=" + toPyStr(oldText) + "; n=" + toPyStr(newText)
+                    + "; s=open(p,'r',encoding='utf-8').read(); "
+                    + "assert o in s, 'old text not found'; "
+                    + "open(p,'w',encoding='utf-8').write(s.replace(o,n,1)); print('OK: edited '+p)";
+            calls.add(new ToolCall("edit_file", "Edit: " + path, "python3 -c " + shellQuote(py)));
+        }
+
+        return calls;
+    }
+
+    private static String toPyStr(String s) {
+        if (s == null) return "''";
+        return "'" + s.replace("\\", "\\\\").replace("'", "\\'").replace("\r", "\\r").replace("\n", "\\n") + "'";
+    }
+
+    public static List<String> extractCommands(String text) {
+        List<String> commands = new ArrayList<>();
+        for (ToolCall call : parseToolCalls(text)) {
+            commands.add(call.shellCommand);
+        }
+        return commands;
+    }
+
+    public static Intent buildRunCommandIntent(Context context, ToolCall call, long dialogId, String workdir, boolean background) {
         Intent intent = new Intent();
         intent.setClassName(TERMUX_PACKAGE, TERMUX_SERVICE_CLASS);
         intent.setAction(ACTION_RUN_COMMAND);
         intent.putExtra(EXTRA_COMMAND_PATH, DEFAULT_SHELL);
-        intent.putExtra(EXTRA_ARGUMENTS, new String[]{"-c", shellCommand});
+        intent.putExtra(EXTRA_ARGUMENTS, new String[]{"-c", call.shellCommand});
         intent.putExtra(EXTRA_WORKDIR, (workdir != null && !workdir.isEmpty()) ? workdir : DEFAULT_WORKDIR);
         intent.putExtra(EXTRA_BACKGROUND, background);
         intent.putExtra(EXTRA_SESSION_ACTION, background ? "0" : "2");
+
+        if (context != null) {
+            Intent resultIntent = new Intent(context, TermuxResultService.class);
+            resultIntent.putExtra(TermuxResultService.EXTRA_DIALOG_ID, dialogId);
+            resultIntent.putExtra(TermuxResultService.EXTRA_TOOL_NAME, call.name);
+            resultIntent.putExtra(TermuxResultService.EXTRA_TOOL_LABEL, call.label);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                flags |= PendingIntent.FLAG_MUTABLE;
+            }
+            int reqCode = (int) ((System.currentTimeMillis() ^ call.shellCommand.hashCode()) & 0x7fffffff);
+            PendingIntent pendingIntent = PendingIntent.getService(context, reqCode, resultIntent, flags);
+            intent.putExtra(EXTRA_PENDING_INTENT, pendingIntent);
+        }
         return intent;
     }
 
-    public static boolean runCommand(Context context, String shellCommand, String workdir, boolean background) {
-        if (!isTermuxInstalled(context) || shellCommand == null || shellCommand.trim().isEmpty()) {
+    public static boolean dispatchToolCall(Context context, ToolCall call, long dialogId, String workdir, boolean background) {
+        if (!isTermuxInstalled(context) || call == null || TextUtils.isEmpty(call.shellCommand)) {
             return false;
         }
         try {
-            Intent intent = buildRunCommandIntent(shellCommand.trim(), workdir, background);
+            Intent intent = buildRunCommandIntent(context, call, dialogId, workdir, background);
             context.startService(intent);
             return true;
         } catch (Exception e) {
@@ -76,23 +191,45 @@ public class TermuxAgentHelper {
         }
     }
 
-    public static List<String> extractCommands(String text) {
-        List<String> commands = new ArrayList<>();
-        if (text == null || text.isEmpty()) return commands;
-        Matcher matcher = TOOL_BLOCK_PATTERN.matcher(text);
-        while (matcher.find()) {
-            String cmd = matcher.group(1);
-            if (cmd != null && !cmd.trim().isEmpty()) {
-                commands.add(cmd.trim());
-            }
+    public static boolean runCommand(Context context, String shellCommand, String workdir, boolean background) {
+        return dispatchToolCall(context, new ToolCall("run_command", shellCommand, shellCommand), 0, workdir, background);
+    }
+
+    public static String formatResultForLlm(String toolName, String toolLabel, int exitCode, String stdout, String stderr, String errMsg) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("[Termux Tool Result]\n");
+        sb.append("Tool: ").append(toolName != null ? toolName : "run_command");
+        if (!TextUtils.isEmpty(toolLabel)) {
+            sb.append(" (").append(toolLabel).append(")");
         }
-        return commands;
+        sb.append("\nExit code: ").append(exitCode).append("\n");
+        if (!TextUtils.isEmpty(errMsg)) {
+            sb.append("Error: ").append(errMsg).append("\n");
+        }
+        if (!TextUtils.isEmpty(stdout)) {
+            String out = stdout.length() > MAX_RESULT_CHARS ? stdout.substring(0, MAX_RESULT_CHARS) + "\n...[truncated]" : stdout;
+            sb.append("STDOUT:\n```\n").append(out).append("\n```\n");
+        }
+        if (!TextUtils.isEmpty(stderr)) {
+            String err = stderr.length() > MAX_RESULT_CHARS ? stderr.substring(0, MAX_RESULT_CHARS) + "\n...[truncated]" : stderr;
+            sb.append("STDERR:\n```\n").append(err).append("\n```\n");
+        }
+        return sb.toString().trim();
     }
 
     public static String getAgentSystemPrompt() {
-        return "You have access to a local Android Termux Linux environment. "
-                + "To propose a command for the user to run in Termux, wrap it in "
-                + "<termux_run>command here</termux_run> tags. "
-                + "Keep commands concise, safe, and explain what each command does.";
+        return "You have access to a local Android Termux Linux environment with full tool execution and result feedback.\n"
+                + "Available tools (wrap each call in its exact XML tag):\n"
+                + "1. Execute shell command:\n"
+                + "   <termux_run>command here</termux_run>\n"
+                + "2. Read a file:\n"
+                + "   <termux_read path=\"/path/to/file\"/>\n"
+                + "3. List a directory:\n"
+                + "   <termux_list path=\"/path/to/dir\"/>\n"
+                + "4. Write/create a file:\n"
+                + "   <termux_write path=\"/path/to/file\">full file contents</termux_write>\n"
+                + "5. Edit a file (replace first exact match):\n"
+                + "   <termux_edit path=\"/path/to/file\"><old>exact old text</old><new>new text</new></termux_edit>\n"
+                + "When tool output is returned to you in a [Termux Tool Result] message, inspect it and continue until the task is complete.";
     }
 }
