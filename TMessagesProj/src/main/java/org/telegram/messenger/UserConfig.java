@@ -706,32 +706,14 @@ public class UserConfig extends BaseController {
         return false;
     }
     public static String getGoogleVersion(String model) {
-        if (!TextUtils.isEmpty(model)
-                && (model.equals("gemini-1.5-pro-latest")
-                || model.equals("gemini-1.5-flash-latest")
-                || model.equals("gemini-1.5-pro-exp-0827")
-                || model.equals("gemini-1.5-pro-exp-0801")
-                || model.equals("gemini-1.5-flash-exp-0827")
-                || model.equals("gemini-1.5-pro-002")
-                || model.equals("gemini-1.5-flash-002")
-                || model.equals("gemini-1.5-flash-8b-exp-0924")
-                || model.equals("gemini-2.0-flash-exp")
-                || model.equals("gemini-2.0-flash-001")
-                || model.equals("gemini-2.0-flash")
-                || model.equals("gemini-2.0-flash-lite-001")
-                || model.equals("gemini-2.0-pro-exp-02-05")
-                || model.equals("gemini-2.0-flash-thinking-exp-01-21")
-                || model.equals("gemini-2.5-flash-preview-04-17")
-                || model.equals("gemini-2.5-pro-exp-03-25")
-                || model.equals("gemini-2.5-pro-preview-05-06")
-                || model.equals("gemini-2.5-flash-preview-05-20")
-                || model.equals("gemini-2.5-pro-preview-06-05")
-                || model.equals("gemini-2.5-flash")
-                || model.equals("gemini-2.5-pro")
-        )) {
+        if (!TextUtils.isEmpty(model)) {
+            // Only legacy gemini-1.0 / gemini-pro models use v1; all newer/dynamic models require v1beta
+            if (model.equals("gemini-pro") || model.startsWith("gemini-1.0-")) {
+                return "v1";
+            }
             return "v1beta";
         }
-        return "v1";
+        return "v1beta";
     }
 
     public String getAiModelName(int aiModel) {

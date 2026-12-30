@@ -739,13 +739,19 @@ public class AiParametersActivity extends BaseFragment implements NotificationCe
 
                         int aiModel = uc.aiModel;
 
-                        LinkedHashMap<Integer, AiModelBean> aiModelList
-                                = uc.aiModelList;
-                        if (aiModelList != null && aiModelList.containsKey(aiModel)) {
-                            AiModelBean aiModelBean = aiModelList.get(aiModel);
-                            selectValue = aiModelBean != null? aiModelBean.getTips() : "";
+                        if (aiModel == 899) {
+                            selectValue = "Gemini: " + (uc.customModelGemini != null ? uc.customModelGemini : "");
+                        } else if (aiModel == 999) {
+                            selectValue = "Claude: " + (uc.customModelClaude != null ? uc.customModelClaude : "");
                         } else {
-                            selectValue = "";
+                            LinkedHashMap<Integer, AiModelBean> aiModelList
+                                    = uc.aiModelList;
+                            if (aiModelList != null && aiModelList.containsKey(aiModel)) {
+                                AiModelBean aiModelBean = aiModelList.get(aiModel);
+                                selectValue = aiModelBean != null? aiModelBean.getTips() : "";
+                            } else {
+                                selectValue = "";
+                            }
                         }
                     } else if (position == dynamicModelsRow) {
                         selectText = "Fetch Models (Dynamic + Cached)";
